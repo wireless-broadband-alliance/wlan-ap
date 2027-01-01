@@ -24,6 +24,11 @@ const DISCOVER_LOOKUP = "OpenLAN";
 const STANDARD_FQDN = "openwifi.wlan.local";
 const STANDARD_FQDN_PORT = 15002;
 
+/* seconds that never jump: the time of day does, when NTP sets it shortly after a boot */
+function uptime() {
+	return clock(true)[0];
+}
+
 let ubus = libubus.connect();
 let uci = libuci.cursor();
 let state = DISCOVER;
@@ -173,7 +178,7 @@ function set_state(set) {
 
 	case VALIDATING:
 		ulog(LOG_INFO, 'Wait for validation\n');
-		validate_time = time();
+		validate_time = uptime();
 		state = VALIDATING;
 		push(discovery_block_list, discovery_method);
 		break;
@@ -190,12 +195,12 @@ function set_state(set) {
 
 	case OFFLINE:
 		ulog(LOG_INFO, 'Lost connection to cloud\n');
-		offline_time = time();
+		offline_time = uptime();
 		break;
 
 	case ORPHAN:
 		ulog(LOG_INFO, 'Device is an orphan\n');
-		orphan_time = time();
+		orphan_time = uptime();
 		break;
 	}
 }
@@ -331,9 +336,9 @@ function interval_handler() {
 
 	switch(state) {
 	case ORPHAN:
-		if (time() - orphan_time <= timeouts.orphan_skew)
+		if (uptime() - orphan_time <= timeouts.orphan_skew)
 			break;
-		orphan_time = time();
+		orphan_time = uptime();
 	
 		/* fall through */
 
@@ -365,14 +370,14 @@ function interval_handler() {
 		break;
 
 	case VALIDATING:
-		if (time() - validate_time <= timeouts.validate)		
+		if (uptime() - validate_time <= timeouts.validate)		
 			break;
 		ulog(LOG_INFO, 'validation failed, restarting discovery process\n');
 		set_state(DISCOVER);
 		break;
 
 	case OFFLINE:
-		if (time() - offline_time <= timeouts.offline_skew)		
+		if (uptime() - offline_time <= timeouts.offline_skew)		
 			break;
 		ulog(LOG_INFO, 'offline for too long, setting device as orphaned\n');
 		set_state(ORPHAN);
@@ -471,13 +476,13 @@ let ubus_methods = {
 			let ret = { state: names[state] };
 			switch(state){
 			case OFFLINE:
-				ret.since = time() - offline_time;
+				ret.since = uptime() - offline_time;
 				break;
 			case ORPHAN:
-				ret.since = time() - orphan_time;
+				ret.since = uptime() - orphan_time;
 				break;
 			case VALIDATING:
-				ret.since = time() - validate_time;;
+				ret.since = uptime() - validate_time;
 				break;
 			}
 			return ret;
